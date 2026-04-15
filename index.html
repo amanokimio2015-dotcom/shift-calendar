@@ -1,0 +1,849 @@
+<!DOCTYPE html>
+
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="シフト">
+<title>シフトカレンダー</title>
+<style>
+:root {
+  --bg:       #0A0A10;
+  --s1:       #11111C;
+  --s2:       #181828;
+  --s3:       #20203A;
+  --border:   rgba(255,255,255,0.07);
+  --border2:  rgba(255,255,255,0.13);
+  --text:     #EEEEF8;
+  --text2:    #7878A0;
+  --text3:    #40405A;
+  --accent:   #5555EE;
+
+–day-c:   #D08060;  –day-bg:   rgba(208,128,96,0.14);  –day-b: rgba(208,128,96,0.28);
+–night-c: #5A9EC8;  –night-bg: rgba(90,158,200,0.14);  –night-b: rgba(90,158,200,0.28);
+–off-c:   #505070;  –off-bg:   rgba(255,255,255,0.03); –off-b: rgba(255,255,255,0.07);
+–train-c: #6AAE88;  –train-bg: rgba(106,174,136,0.14); –train-b: rgba(106,174,136,0.28);
+–travel-c:#9282BE;  –travel-bg:rgba(146,130,190,0.14); –travel-b: rgba(146,130,190,0.28);
+–appt-c:  #BFA84A;  –appt-bg:  rgba(191,168,74,0.14);  –appt-b: rgba(191,168,74,0.28);
+
+–r: 12px;
+–ease: cubic-bezier(0.4,0,0.2,1);
+}
+
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none}
+html,body{height:100%;overflow:hidden;background:var(–bg);color:var(–text);font-family:-apple-system,“Helvetica Neue”,sans-serif}
+
+/* ── APP SHELL ─────────────────────────────────────────── */
+#app{position:fixed;inset:0;overflow:hidden}
+
+/* ── CALENDAR VIEW ─────────────────────────────────────── */
+#calView{
+position:absolute;inset:0;
+display:flex;flex-direction:column;
+background:var(–bg);
+}
+
+/* header */
+.app-hdr{
+flex-shrink:0;
+padding:calc(env(safe-area-inset-top)+10px) 16px 10px;
+display:flex;align-items:center;justify-content:space-between;
+background:linear-gradient(to bottom,rgba(10,10,16,1) 0%,rgba(10,10,16,0.9) 100%);
+backdrop-filter:blur(20px);
+border-bottom:1px solid var(–border);
+position:relative;z-index:2;
+}
+
+.hdr-btn{
+width:36px;height:36px;border-radius:50%;
+background:var(–s2);border:1px solid var(–border2);
+color:var(–text2);font-size:17px;
+display:flex;align-items:center;justify-content:center;cursor:pointer;
+transition:background .15s;user-select:none;
+}
+.hdr-btn:active{background:var(–s3)}
+.hdr-btn.today-btn{font-size:11px;font-weight:700;color:var(–text);letter-spacing:-.3px}
+
+.nav-center{display:flex;align-items:center;gap:14px}
+.month-ttl{text-align:center;min-width:128px;user-select:none}
+.month-ttl .yr{display:block;font-size:11px;color:var(–text2);letter-spacing:.06em;margin-bottom:1px}
+.month-ttl .mo{display:block;font-size:22px;font-weight:800;letter-spacing:-.5px}
+
+/* DOW row */
+.dow-row{
+flex-shrink:0;display:grid;grid-template-columns:repeat(7,1fr);
+padding:8px 10px 4px;
+}
+.dow-cell{text-align:center;font-size:10.5px;font-weight:600;letter-spacing:.04em;color:var(–text3)}
+.dow-cell:first-child{color:#B05050}
+.dow-cell:last-child{color:#4870B8}
+
+/* Calendar wrapper / swipe area */
+#calWrap{
+flex:1;overflow:hidden;position:relative;padding:0 6px;
+touch-action:pan-y;
+}
+.cal-panel{
+position:absolute;top:0;left:6px;right:6px;bottom:0;
+}
+.cal-grid{
+display:grid;grid-template-columns:repeat(7,1fr);
+grid-auto-rows:1fr;
+gap:4px;height:100%;padding-bottom:calc(env(safe-area-inset-bottom)+8px);
+}
+
+/* Day cell */
+.dc{
+border-radius:var(–r);padding:6px 4px 5px;
+position:relative;cursor:pointer;
+display:flex;flex-direction:column;align-items:center;
+border:1px solid transparent;
+transition:opacity .12s,transform .1s;
+user-select:none;overflow:hidden;
+}
+.dc:active{opacity:.6;transform:scale(0.95)}
+.dc.empty{cursor:default;pointer-events:none;background:transparent!important;border-color:transparent!important}
+
+/* shift bg classes */
+.dc.s-day   {background:var(–day-bg);   border-color:var(–day-b)}
+.dc.s-night {background:var(–night-bg); border-color:var(–night-b)}
+.dc.s-off   {background:var(–off-bg);   border-color:var(–off-b)}
+.dc.s-train {background:var(–train-bg); border-color:var(–train-b)}
+.dc.s-travel{background:var(–travel-bg);border-color:var(–travel-b)}
+.dc.s-appt  {background:var(–appt-bg);  border-color:var(–appt-b)}
+
+.dc.today-cell::after{
+content:’’;position:absolute;inset:-1px;border-radius:calc(var(–r)+1px);
+border:2px solid rgba(120,120,255,0.8);pointer-events:none;
+box-shadow:0 0 12px rgba(100,100,255,0.3) inset,0 0 8px rgba(100,100,255,0.15);
+}
+
+/* date number */
+.dn{
+width:22px;height:22px;border-radius:50%;
+display:flex;align-items:center;justify-content:center;
+font-size:13px;font-weight:700;flex-shrink:0;
+color:var(–text);
+}
+.dc.today-cell .dn{background:var(–accent);color:#fff;box-shadow:0 2px 8px rgba(85,85,238,.5)}
+.dn.sun{color:#C46060}
+.dn.sat{color:#5070C8}
+.dc.today-cell .dn.sun,.dc.today-cell .dn.sat{color:#fff}
+
+/* cell emoji (memo icon) */
+.c-emoji{position:absolute;top:3px;right:4px;font-size:11px;line-height:1}
+
+/* shift label */
+.c-label{
+margin-top:auto;padding-top:3px;
+font-size:9.5px;font-weight:700;letter-spacing:.02em;
+text-align:center;line-height:1.3;
+}
+.dc.s-day    .c-label{color:var(–day-c)}
+.dc.s-night  .c-label{color:var(–night-c)}
+.dc.s-off    .c-label{color:var(–off-c)}
+.dc.s-train  .c-label{color:var(–train-c)}
+.dc.s-travel .c-label{color:var(–travel-c)}
+.dc.s-appt   .c-label{color:var(–appt-c)}
+
+/* ── SETTINGS VIEW ─────────────────────────────────────── */
+#settView{
+position:absolute;inset:0;
+background:var(–bg);
+transform:translateX(100%);
+transition:transform .34s var(–ease);
+z-index:10;
+overflow-y:auto;
+padding:calc(env(safe-area-inset-top)+14px) 18px calc(env(safe-area-inset-bottom)+24px);
+}
+#settView.open{transform:translateX(0)}
+
+.sett-hdr{display:flex;align-items:center;gap:12px;margin-bottom:26px}
+.back-btn{
+width:36px;height:36px;border-radius:50%;
+background:var(–s2);border:1px solid var(–border2);
+color:var(–text);font-size:20px;
+display:flex;align-items:center;justify-content:center;cursor:pointer;
+}
+.sett-ttl{font-size:20px;font-weight:800;letter-spacing:-.4px}
+
+.sec-lbl{font-size:10.5px;color:var(–text3);letter-spacing:.1em;font-weight:700;text-transform:uppercase;margin-bottom:10px}
+
+.period-list{display:flex;flex-direction:column;gap:8px;margin-bottom:14px}
+.period-item{
+background:var(–s1);border:1px solid var(–border2);border-radius:var(–r);
+padding:13px 14px;display:flex;align-items:center;justify-content:space-between;
+}
+.pi-lbl{font-size:11px;color:var(–text2);margin-bottom:3px}
+.pi-date{font-size:15px;font-weight:700}
+.del-btn{
+width:28px;height:28px;border-radius:50%;
+background:rgba(200,60,60,0.12);border:none;
+color:#B04040;font-size:13px;
+display:flex;align-items:center;justify-content:center;cursor:pointer;
+}
+
+.add-btn{
+width:100%;padding:13px;border-radius:var(–r);
+background:var(–s1);border:1px dashed var(–border2);
+color:var(–text2);font-family:inherit;font-size:14px;
+display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;
+}
+
+#addForm{
+background:var(–s2);border:1px solid var(–border2);border-radius:var(–r);
+padding:18px;margin-top:12px;display:none;
+}
+#addForm.vis{display:block}
+
+.form-lbl{font-size:11px;color:var(–text2);letter-spacing:.06em;margin-bottom:8px;display:block;font-weight:600}
+
+.half-row{display:flex;gap:8px;margin-bottom:16px}
+.half-opt{
+flex:1;padding:10px 8px;border-radius:10px;
+background:var(–s3);border:1px solid var(–border);
+color:var(–text2);font-family:inherit;font-size:13px;cursor:pointer;
+transition:all .2s;
+}
+.half-opt.sel{border-color:var(–accent);color:var(–text);background:rgba(85,85,238,.12)}
+
+.date-in{
+width:100%;padding:11px 13px;border-radius:10px;
+background:var(–s3);border:1px solid var(–border2);
+color:var(–text);font-family:inherit;font-size:16px;
+margin-bottom:14px;-webkit-appearance:none;appearance:none;
+color-scheme:dark;
+}
+.date-in:focus{outline:none;border-color:var(–accent)}
+
+.form-save{
+width:100%;padding:12px;border-radius:10px;
+background:var(–accent);border:none;
+color:#fff;font-family:inherit;font-size:15px;font-weight:700;cursor:pointer;
+}
+
+/* ── MODAL ─────────────────────────────────────────────── */
+#overlay{
+position:fixed;inset:0;background:rgba(0,0,0,.65);
+z-index:20;opacity:0;pointer-events:none;
+transition:opacity .28s;backdrop-filter:blur(5px);
+}
+#overlay.open{opacity:1;pointer-events:all}
+
+#dayModal{
+position:fixed;left:0;right:0;bottom:0;
+background:var(–s1);border-radius:22px 22px 0 0;
+z-index:21;
+padding:0 18px calc(env(safe-area-inset-bottom)+20px);
+transform:translateY(100%);
+transition:transform .34s var(–ease);
+max-height:88vh;overflow-y:auto;
+box-shadow:0 -2px 40px rgba(0,0,0,.6);
+}
+#dayModal.open{transform:translateY(0)}
+
+.handle{width:36px;height:4px;background:var(–border2);border-radius:2px;margin:11px auto 18px}
+
+.modal-date{font-size:19px;font-weight:800;letter-spacing:-.4px;margin-bottom:4px}
+.modal-sched{font-size:13px;color:var(–text2);margin-bottom:18px;display:flex;align-items:center;gap:6px}
+.sched-badge{
+display:inline-block;padding:2px 8px;border-radius:20px;
+font-size:11px;font-weight:700;
+}
+
+/* stamp grid */
+.stamp-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-bottom:10px}
+.stamp-btn{
+border-radius:12px;padding:11px 6px;
+border:1px solid var(–border);background:var(–s2);
+cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:5px;
+transition:all .18s;
+}
+.stamp-btn.sel{border-width:2px}
+.s-ico{font-size:22px;line-height:1}
+.s-lbl{font-size:11px;font-weight:700;letter-spacing:.02em}
+
+.reset-btn{
+width:100%;padding:11px;border-radius:10px;
+background:transparent;border:1px solid var(–border2);
+color:var(–text2);font-family:inherit;font-size:13px;cursor:pointer;
+margin-bottom:18px;
+}
+.reset-btn:active{background:var(–s2)}
+
+.divider{height:1px;background:var(–border);margin:0 -18px 18px}
+
+.memo-row{display:flex;gap:9px;align-items:flex-start}
+.emoji-btn{
+width:46px;height:46px;border-radius:10px;flex-shrink:0;
+background:var(–s2);border:1px solid var(–border2);
+font-size:22px;cursor:pointer;display:flex;align-items:center;justify-content:center;
+transition:background .15s;
+}
+.emoji-btn:active{background:var(–s3)}
+
+.memo-ta{
+flex:1;min-height:76px;padding:11px 12px;
+border-radius:10px;background:var(–s2);border:1px solid var(–border2);
+color:var(–text);font-family:inherit;font-size:15px;resize:none;line-height:1.5;
+}
+.memo-ta::placeholder{color:var(–text3)}
+.memo-ta:focus{outline:none;border-color:rgba(85,85,238,.5)}
+
+.modal-save{
+width:100%;padding:14px;border-radius:14px;
+background:var(–accent);border:none;
+color:#fff;font-family:inherit;font-size:16px;font-weight:800;
+cursor:pointer;margin-top:14px;letter-spacing:-.2px;
+box-shadow:0 4px 20px rgba(85,85,238,.35);
+}
+
+/* ── EMOJI PANEL ───────────────────────────────────────── */
+#emojiPanel{
+position:fixed;left:0;right:0;bottom:0;
+background:var(–s2);border-radius:22px 22px 0 0;
+z-index:30;
+padding:0 12px calc(env(safe-area-inset-bottom)+12px);
+transform:translateY(100%);
+transition:transform .3s var(–ease);
+max-height:58vh;
+box-shadow:0 -2px 30px rgba(0,0,0,.5);
+}
+#emojiPanel.open{transform:translateY(0)}
+
+.ep-hdr{display:flex;align-items:center;justify-content:space-between;padding:12px 4px 14px}
+.ep-ttl{font-size:15px;font-weight:700}
+.ep-close{
+width:28px;height:28px;border-radius:50%;
+background:var(–s3);border:none;color:var(–text2);font-size:14px;
+display:flex;align-items:center;justify-content:center;cursor:pointer;
+}
+
+.emoji-scroll{overflow-y:auto;max-height:calc(58vh - 70px)}
+.emoji-cat-ttl{font-size:10px;color:var(–text3);letter-spacing:.08em;font-weight:600;padding:8px 4px 4px}
+.emoji-grid{display:grid;grid-template-columns:repeat(8,1fr);gap:2px}
+.e-item{
+aspect-ratio:1;display:flex;align-items:center;justify-content:center;
+font-size:24px;border-radius:8px;cursor:pointer;transition:background .12s;
+}
+.e-item:active{background:var(–s3)}
+
+/* ── LEGEND BAR ────────────────────────────────────────── */
+.legend{
+flex-shrink:0;display:flex;gap:10px;align-items:center;justify-content:center;
+padding:6px 12px calc(env(safe-area-inset-bottom,0px)+6px);
+border-top:1px solid var(–border);background:var(–s1);
+flex-wrap:wrap;
+}
+.leg-item{display:flex;align-items:center;gap:4px}
+.leg-dot{width:7px;height:7px;border-radius:50%}
+.leg-lbl{font-size:9.5px;color:var(–text2);font-weight:500}
+</style>
+
+</head>
+<body>
+<div id="app">
+
+  <!-- ── CALENDAR VIEW ── -->
+
+  <div id="calView">
+    <header class="app-hdr">
+      <button class="hdr-btn" onclick="openSett()">⚙️</button>
+      <div class="nav-center">
+        <button class="hdr-btn" onclick="go(-1)">‹</button>
+        <div class="month-ttl">
+          <span class="yr" id="yrLbl"></span>
+          <span class="mo" id="moLbl"></span>
+        </div>
+        <button class="hdr-btn" onclick="go(1)">›</button>
+      </div>
+      <button class="hdr-btn today-btn" onclick="goToday()">今日</button>
+    </header>
+
+```
+<div class="dow-row">
+  <div class="dow-cell">日</div><div class="dow-cell">月</div>
+  <div class="dow-cell">火</div><div class="dow-cell">水</div>
+  <div class="dow-cell">木</div><div class="dow-cell">金</div>
+  <div class="dow-cell">土</div>
+</div>
+
+<div id="calWrap"></div>
+
+<div class="legend">
+  <div class="leg-item"><div class="leg-dot" style="background:var(--day-c)"></div><span class="leg-lbl">昼番</span></div>
+  <div class="leg-item"><div class="leg-dot" style="background:var(--night-c)"></div><span class="leg-lbl">夜番</span></div>
+  <div class="leg-item"><div class="leg-dot" style="background:var(--off-c)"></div><span class="leg-lbl">休み</span></div>
+  <div class="leg-item"><div class="leg-dot" style="background:var(--train-c)"></div><span class="leg-lbl">研修</span></div>
+  <div class="leg-item"><div class="leg-dot" style="background:var(--travel-c)"></div><span class="leg-lbl">旅行</span></div>
+  <div class="leg-item"><div class="leg-dot" style="background:var(--appt-c)"></div><span class="leg-lbl">約束</span></div>
+</div>
+```
+
+  </div>
+
+  <!-- ── SETTINGS VIEW ── -->
+
+  <div id="settView">
+    <div class="sett-hdr">
+      <button class="back-btn" onclick="closeSett()">‹</button>
+      <div class="sett-ttl">シフト期間の設定</div>
+    </div>
+
+```
+<div class="sec-lbl">登録済み期間</div>
+<div class="period-list" id="periodList"></div>
+
+<button class="add-btn" onclick="toggleAddForm()">
+  <span style="font-size:18px">＋</span> 期間を追加
+</button>
+
+<div id="addForm">
+  <label class="form-lbl">期</label>
+  <div class="half-row">
+    <button class="half-opt sel" id="hUpper" onclick="pickHalf('upper')">上期（4〜9月）</button>
+    <button class="half-opt" id="hLower" onclick="pickHalf('lower')">下期（10〜3月）</button>
+  </div>
+  <label class="form-lbl">昼番①の日付（サイクル1日目）</label>
+  <input type="date" class="date-in" id="periodDate">
+  <button class="form-save" onclick="savePeriod()">この日程で登録する</button>
+</div>
+```
+
+  </div>
+
+  <!-- ── MODAL OVERLAY ── -->
+
+  <div id="overlay" onclick="closeModal()"></div>
+
+  <!-- ── DAY MODAL ── -->
+
+  <div id="dayModal">
+    <div class="handle"></div>
+    <div class="modal-date" id="mDate"></div>
+    <div class="modal-sched" id="mSched"></div>
+
+```
+<div class="sec-lbl">スタンプで上書き</div>
+<div class="stamp-grid" id="stampGrid"></div>
+<button class="reset-btn" onclick="resetStamp()">📅 予定どおりに戻す</button>
+
+<div class="divider"></div>
+
+<div class="sec-lbl">メモ &amp; アイコン</div>
+<div class="memo-row">
+  <button class="emoji-btn" id="emojiBtn" onclick="openEmojiPanel()">＋</button>
+  <textarea class="memo-ta" id="memoTa" placeholder="この日のメモを自由に入力..."></textarea>
+</div>
+
+<button class="modal-save" onclick="saveDay()">保存する</button>
+```
+
+  </div>
+
+  <!-- ── EMOJI PANEL ── -->
+
+  <div id="emojiPanel">
+    <div class="handle"></div>
+    <div class="ep-hdr">
+      <div class="ep-ttl">アイコンを選ぶ</div>
+      <button class="ep-close" onclick="closeEmojiPanel()">✕</button>
+    </div>
+    <div class="emoji-scroll" id="emojiScroll"></div>
+  </div>
+
+</div><!-- #app -->
+
+<script>
+// ── CONSTANTS ──────────────────────────────────────────────────────────────────
+
+const CYCLE = [
+  {label:'昼番①', cls:'s-day'},
+  {label:'昼番②', cls:'s-day'},
+  {label:'休み',   cls:'s-off'},
+  {label:'夜番①', cls:'s-night'},
+  {label:'夜番②', cls:'s-night'},
+  {label:'休み',   cls:'s-off'},
+  {label:'休み',   cls:'s-off'},
+  {label:'休み',   cls:'s-off'},
+];
+
+const STAMPS = [
+  {id:1, label:'昼番', cls:'s-day',    color:'var(--day-c)',    bg:'rgba(208,128,96,0.18)',    icon:'☀️'},
+  {id:2, label:'夜番', cls:'s-night',  color:'var(--night-c)',  bg:'rgba(90,158,200,0.18)',    icon:'🌙'},
+  {id:3, label:'休み', cls:'s-off',    color:'var(--off-c)',    bg:'rgba(255,255,255,0.05)',   icon:'🏠'},
+  {id:4, label:'研修', cls:'s-train',  color:'var(--train-c)',  bg:'rgba(106,174,136,0.18)',   icon:'📚'},
+  {id:5, label:'旅行', cls:'s-travel', color:'var(--travel-c)', bg:'rgba(146,130,190,0.18)',   icon:'✈️'},
+  {id:6, label:'約束', cls:'s-appt',   color:'var(--appt-c)',   bg:'rgba(191,168,74,0.18)',    icon:'🤝'},
+];
+
+const EMOJI_CATS = [
+  {name:'よく使う', list:['😀','😊','🥳','😎','🤩','🥰','💪','🙏','👏','❤️','🔥','✨','⭐','💡','🎯','👍']},
+  {name:'生活・行事', list:['🏠','🛒','🚗','🚌','✈️','🚢','🏖️','🏔️','🗺️','🌸','🎌','⛩️','🗼','🌙','☀️','🌈']},
+  {name:'食事・飲み', list:['🍕','🍜','🍣','🍱','🍺','🍷','☕','🧋','🍰','🎂','🍎','🥗','🍛','🍝','🥩','🍗']},
+  {name:'スポーツ・趣味', list:['🏋️','🏃','🚴','⚽','🏀','🎮','🎵','🎬','📸','🎨','📚','✏️','💼','🖥️','🎤','🎸']},
+  {name:'体調・医療', list:['💊','🏥','💉','🩺','😴','🤒','🩹','🧘','🛁','😌','🤔','😩','🥱','😤','🙂','😅']},
+  {name:'記号・その他', list:['⚡','💬','🔔','⚠️','✅','❌','🔑','🎁','🎀','📅','⏰','💰','📍','🗒️','🔖','📌']},
+];
+
+const MONTHS_JP = ['1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','12月'];
+const DAYS_JP   = ['日','月','火','水','木','金','土'];
+
+// ── STATE ──────────────────────────────────────────────────────────────────────
+
+const _today = new Date();
+let curY = _today.getFullYear();
+let curM = _today.getMonth();
+let selDate = null;
+let selStamp = null;
+let selEmoji = null;
+let selHalf  = 'upper';
+let animating = false;
+
+// ── STORAGE ────────────────────────────────────────────────────────────────────
+
+const LS = {
+  periods(){try{return JSON.parse(localStorage.getItem('sc_periods')||'[]')}catch{return[]}},
+  savePeriods(v){localStorage.setItem('sc_periods',JSON.stringify(v))},
+  day(ds){try{const a=JSON.parse(localStorage.getItem('sc_days')||'{}');return a[ds]||{}}catch{return{}}},
+  saveDay(ds,v){
+    try{const a=JSON.parse(localStorage.getItem('sc_days')||'{}');a[ds]=v;localStorage.setItem('sc_days',JSON.stringify(a))}catch{}
+  },
+};
+
+// ── CYCLE LOGIC ────────────────────────────────────────────────────────────────
+
+function cycleIdx(ds){
+  const dt = new Date(ds+'T00:00:00');
+  const ps = LS.periods().sort((a,b)=>a.startDate.localeCompare(b.startDate));
+  let ap = null;
+  for(const p of ps){
+    const pd = new Date(p.startDate+'T00:00:00');
+    if(pd <= dt) ap = p;
+    else break;
+  }
+  if(!ap) return null;
+  const diff = Math.round((dt - new Date(ap.startDate+'T00:00:00')) / 86400000);
+  return ((diff % 8) + 8) % 8;
+}
+
+function shiftOf(ds){
+  const d = LS.day(ds);
+  if(d.stampId){
+    const s = STAMPS.find(x=>x.id===d.stampId);
+    return s ? {...s, isOverride:true} : null;
+  }
+  const idx = cycleIdx(ds);
+  if(idx===null) return null;
+  return {...CYCLE[idx], isOverride:false};
+}
+
+function scheduledOf(ds){
+  const idx = cycleIdx(ds);
+  return idx===null ? null : CYCLE[idx];
+}
+
+// ── HELPERS ────────────────────────────────────────────────────────────────────
+
+function ds(y,m,d){return`${y}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`}
+function todayDs(){return ds(_today.getFullYear(),_today.getMonth(),_today.getDate())}
+
+// ── RENDER ─────────────────────────────────────────────────────────────────────
+
+function mkPanel(y, m){
+  const panel = document.createElement('div');
+  panel.className = 'cal-panel';
+
+  const grid = document.createElement('div');
+  grid.className = 'cal-grid';
+
+  const firstDow = new Date(y,m,1).getDay();
+  const daysInM  = new Date(y,m+1,0).getDate();
+  const td = todayDs();
+
+  // leading blanks
+  for(let i=0;i<firstDow;i++){
+    const e = document.createElement('div');
+    e.className='dc empty';
+    grid.appendChild(e);
+  }
+
+  for(let d=1;d<=daysInM;d++){
+    const dstr = ds(y,m,d);
+    const dow  = (firstDow+d-1)%7;
+    const data = LS.day(dstr);
+    const shift= shiftOf(dstr);
+
+    const cell = document.createElement('div');
+    cell.className = 'dc' + (shift ? ' '+shift.cls : '') + (dstr===td ? ' today-cell' : '');
+    cell.onclick = ()=> openDayModal(dstr);
+
+    // date num
+    const dn = document.createElement('div');
+    dn.className = 'dn' + (dow===0?' sun':dow===6?' sat':'');
+    dn.textContent = d;
+    cell.appendChild(dn);
+
+    // icon
+    const icon = data.emoji || (data.memo?.trim() ? '📝' : null);
+    if(icon){
+      const ie = document.createElement('div');
+      ie.className='c-emoji'; ie.textContent=icon;
+      cell.appendChild(ie);
+    }
+
+    // label
+    if(shift){
+      const lbl = document.createElement('div');
+      lbl.className='c-label';
+      lbl.textContent = shift.label;
+      cell.appendChild(lbl);
+    }
+
+    grid.appendChild(cell);
+  }
+
+  panel.appendChild(grid);
+  return panel;
+}
+
+function updateHdr(){
+  document.getElementById('yrLbl').textContent = curY+'年';
+  document.getElementById('moLbl').textContent = MONTHS_JP[curM];
+}
+
+function refreshCal(){
+  const w = document.getElementById('calWrap');
+  w.innerHTML='';
+  w.appendChild(mkPanel(curY,curM));
+  updateHdr();
+}
+
+// ── NAVIGATION ─────────────────────────────────────────────────────────────────
+
+function go(dir){
+  if(animating)return;
+  let nm=curM+dir, ny=curY;
+  if(nm<0){nm=11;ny--} if(nm>11){nm=0;ny++}
+  slideToMonth(ny,nm,dir);
+}
+
+function goToday(){
+  const ty=_today.getFullYear(), tm=_today.getMonth();
+  if(ty===curY&&tm===curM)return;
+  const dir=(ty*12+tm)>(curY*12+curM)?1:-1;
+  slideToMonth(ty,tm,dir);
+}
+
+function slideToMonth(ny,nm,dir){
+  animating=true;
+  const w = document.getElementById('calWrap');
+  const old = w.querySelector('.cal-panel');
+  const np  = mkPanel(ny,nm);
+  np.style.transform=`translateX(${dir*100}%)`;
+  np.style.transition='none';
+  w.appendChild(np);
+  curY=ny; curM=nm; updateHdr();
+
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{
+    const t='transform .32s cubic-bezier(0.4,0,0.2,1)';
+    old.style.transition=t;
+    old.style.transform=`translateX(${-dir*100}%)`;
+    np.style.transition=t;
+    np.style.transform='translateX(0)';
+    setTimeout(()=>{old.remove();animating=false},340);
+  }));
+}
+
+// ── SWIPE ──────────────────────────────────────────────────────────────────────
+
+let tx0=0, ty0=0, swiping=false;
+const cw = document.getElementById('calWrap');
+
+cw.addEventListener('touchstart',e=>{
+  tx0=e.touches[0].clientX; ty0=e.touches[0].clientY; swiping=false;
+},{passive:true});
+
+cw.addEventListener('touchmove',e=>{
+  const dx=e.touches[0].clientX-tx0, dy=e.touches[0].clientY-ty0;
+  if(Math.abs(dx)>Math.abs(dy)&&Math.abs(dx)>10) swiping=true;
+},{passive:true});
+
+cw.addEventListener('touchend',e=>{
+  if(!swiping)return;
+  const dx=e.changedTouches[0].clientX-tx0;
+  if(Math.abs(dx)>52) go(dx>0?-1:1);
+  swiping=false;
+});
+
+// ── SETTINGS ───────────────────────────────────────────────────────────────────
+
+function openSett(){renderPeriodList();document.getElementById('settView').classList.add('open')}
+function closeSett(){document.getElementById('settView').classList.remove('open');refreshCal()}
+
+function renderPeriodList(){
+  const el = document.getElementById('periodList');
+  const ps = LS.periods().sort((a,b)=>a.startDate.localeCompare(b.startDate));
+  el.innerHTML='';
+  if(!ps.length){
+    el.innerHTML='<div style="color:var(--text3);font-size:14px;padding:12px 0;text-align:center">期間が未登録です</div>';
+    return;
+  }
+  ps.forEach((p,i)=>{
+    const [y,m,d]=p.startDate.split('-').map(Number);
+    const hl=p.half==='upper'?'上期（4〜9月）':'下期（10〜3月）';
+    const item=document.createElement('div');
+    item.className='period-item';
+    item.innerHTML=`<div>
+      <div class="pi-lbl">${y}年 ${hl}</div>
+      <div class="pi-date">${y}年${m}月${d}日 → 昼番①スタート</div>
+    </div>
+    <button class="del-btn" onclick="delPeriod(${i})">✕</button>`;
+    el.appendChild(item);
+  });
+}
+
+function toggleAddForm(){
+  const f=document.getElementById('addForm');
+  f.classList.toggle('vis');
+  if(f.classList.contains('vis')){
+    const y=new Date().getFullYear();
+    const mo=selHalf==='upper'?'04':'10';
+    document.getElementById('periodDate').value=`${y}-${mo}-01`;
+  }
+}
+
+function pickHalf(h){
+  selHalf=h;
+  document.getElementById('hUpper').classList.toggle('sel',h==='upper');
+  document.getElementById('hLower').classList.toggle('sel',h==='lower');
+  const y=new Date().getFullYear();
+  const mo=h==='upper'?'04':'10';
+  document.getElementById('periodDate').value=`${y}-${mo}-01`;
+}
+
+function savePeriod(){
+  const dv=document.getElementById('periodDate').value;
+  if(!dv){alert('日付を入力してください');return}
+  const ps=LS.periods();
+  if(ps.some(p=>p.startDate===dv)){alert('この日付はすでに登録されています');return}
+  ps.push({startDate:dv,half:selHalf});
+  LS.savePeriods(ps);
+  document.getElementById('addForm').classList.remove('vis');
+  renderPeriodList();
+}
+
+function delPeriod(i){
+  if(!confirm('この期間設定を削除しますか？'))return;
+  const ps=LS.periods().sort((a,b)=>a.startDate.localeCompare(b.startDate));
+  ps.splice(i,1);
+  LS.savePeriods(ps);
+  renderPeriodList();
+}
+
+// ── DAY MODAL ──────────────────────────────────────────────────────────────────
+
+function openDayModal(dstr){
+  selDate=dstr;
+  const data=LS.day(dstr);
+  const [y,m,d]=dstr.split('-').map(Number);
+  const dow=DAYS_JP[new Date(y,m-1,d).getDay()];
+
+  document.getElementById('mDate').textContent=`${y}年${m}月${d}日（${dow}）`;
+
+  // scheduled info
+  const sc=scheduledOf(dstr);
+  const scEl=document.getElementById('mSched');
+  if(sc){
+    const s=STAMPS.find(x=>x.cls===sc.cls)||STAMPS[2];
+    scEl.innerHTML=`予定　<span class="sched-badge" style="background:${s.bg};color:${s.color}">${sc.label}</span>`;
+  } else {
+    scEl.textContent='（期間未登録）';
+  }
+
+  selStamp=data.stampId||null;
+  buildStampGrid();
+
+  document.getElementById('memoTa').value=data.memo||'';
+  selEmoji=data.emoji||null;
+  document.getElementById('emojiBtn').textContent=selEmoji||'＋';
+
+  document.getElementById('overlay').classList.add('open');
+  document.getElementById('dayModal').classList.add('open');
+}
+
+function closeModal(){
+  document.getElementById('overlay').classList.remove('open');
+  document.getElementById('dayModal').classList.remove('open');
+  closeEmojiPanel();
+}
+
+function buildStampGrid(){
+  const g=document.getElementById('stampGrid');
+  g.innerHTML='';
+  STAMPS.forEach(s=>{
+    const b=document.createElement('button');
+    b.className='stamp-btn'+(selStamp===s.id?' sel':'');
+    if(selStamp===s.id){
+      b.style.borderColor=s.color;
+      b.style.background=s.bg;
+    }
+    b.innerHTML=`<span class="s-ico">${s.icon}</span><span class="s-lbl" style="color:${s.color}">${s.label}</span>`;
+    b.onclick=()=>{selStamp=selStamp===s.id?null:s.id;buildStampGrid()};
+    g.appendChild(b);
+  });
+}
+
+function resetStamp(){selStamp=null;buildStampGrid()}
+
+function saveDay(){
+  if(!selDate)return;
+  const data=LS.day(selDate);
+  data.stampId=selStamp;
+  data.memo=document.getElementById('memoTa').value.trim();
+  data.emoji=selEmoji;
+  LS.saveDay(selDate,data);
+  closeModal();
+  refreshCal();
+}
+
+// ── EMOJI PANEL ────────────────────────────────────────────────────────────────
+
+function buildEmojiScroll(){
+  const sc=document.getElementById('emojiScroll');
+  sc.innerHTML='';
+  EMOJI_CATS.forEach(cat=>{
+    const t=document.createElement('div');
+    t.className='emoji-cat-ttl';t.textContent=cat.name;
+    sc.appendChild(t);
+    const g=document.createElement('div');
+    g.className='emoji-grid';
+    cat.list.forEach(e=>{
+      const item=document.createElement('div');
+      item.className='e-item';item.textContent=e;
+      item.onclick=()=>pickEmoji(e);
+      g.appendChild(item);
+    });
+    sc.appendChild(g);
+  });
+}
+
+function openEmojiPanel(){document.getElementById('emojiPanel').classList.add('open')}
+function closeEmojiPanel(){document.getElementById('emojiPanel').classList.remove('open')}
+
+function pickEmoji(e){
+  selEmoji=selEmoji===e?null:e;
+  document.getElementById('emojiBtn').textContent=selEmoji||'＋';
+  closeEmojiPanel();
+}
+
+// ── INIT ───────────────────────────────────────────────────────────────────────
+
+buildEmojiScroll();
+refreshCal();
+</script>
+
+</body>
+</html>
